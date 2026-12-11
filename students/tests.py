@@ -23,6 +23,12 @@ from students.models import (
 
 class UniversityDashboardTests(TestCase):
 
+    def test_health_check_does_not_depend_on_database(self):
+        response = self.client.get("/healthz/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.content, b"ok")
+
     def create_academic_data(self):
         department = Department.objects.create(department_name="Engineering")
         course = Course.objects.create(course_name="BEng Testing", department=department, duration_years=4)

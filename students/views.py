@@ -6,6 +6,7 @@ from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User
 from django.db import transaction
 from django.db.models import Count, Q, Sum
+from django.http import HttpResponse
 from django.shortcuts import redirect, render
 from django.utils import timezone
 
@@ -41,6 +42,10 @@ from .models import (
     TransportRoute,
     UserProfile,
 )
+
+
+def health_check(request):
+    return HttpResponse("ok", content_type="text/plain")
 
 
 def is_admin_user(request):

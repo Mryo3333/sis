@@ -5,6 +5,7 @@ from django.urls import path
 
 from students.views import (
    home_view,
+   health_check,
    demo_request,
    login_view,
    logout_view,
@@ -70,6 +71,8 @@ from students.views import (
 
 
 urlpatterns = [
+
+    path("healthz/", health_check, name="health_check"),
 
     # ========================================================
     # CUSTOM SIS ADMIN PAGES

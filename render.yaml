@@ -5,8 +5,8 @@ services:
     plan: free
     buildCommand: pip install -r requirements.txt && python manage.py collectstatic --noinput
     preDeployCommand: python manage.py migrate --noinput
-    startCommand: python manage.py bootstrap_admin && gunicorn config.wsgi:application --bind 0.0.0.0:$PORT --workers 3
-    healthCheckPath: /
+    startCommand: python manage.py bootstrap_admin && gunicorn config.wsgi:application --bind 0.0.0.0:$PORT --workers 1
+    healthCheckPath: /healthz/
     envVars:
       - key: PYTHON_VERSION
         value: 3.12.7
@@ -17,7 +17,7 @@ services:
       - key: SECRET_KEY
         generateValue: true
       - key: ALLOWED_HOSTS
-        value: sis.onrender.com,localhost,127.0.0.1
+        value: sis-k22y.onrender.com,localhost,127.0.0.1
       - key: DB_ENGINE
         value: django.db.backends.postgresql
       - key: DB_NAME
@@ -41,7 +41,7 @@ services:
           name: cloud-campus-db
           property: port
       - key: CSRF_TRUSTED_ORIGINS
-        value: https://sis.onrender.com
+        value: https://sis-k22y.onrender.com
       - key: EMAIL_BACKEND
         value: django.core.mail.backends.console.EmailBackend
       - key: ADMIN_USERNAME
