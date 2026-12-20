@@ -247,7 +247,13 @@ class UniversityDashboardTests(TestCase):
             role="Student",
             registration_status="Approved",
         )
-        Department.objects.create(department_name="Old Test Department")
+        department = Department.objects.create(
+            department_name="Old Test Department"
+        )
+        Course.objects.create(
+            course_name="Old Test Course",
+            department=department,
+        )
         Session.objects.create(
             session_key="old-test-session",
             session_data="old-test-data",

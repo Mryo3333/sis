@@ -34,7 +34,7 @@ class Command(BaseCommand):
             )
 
         app_config = apps.get_app_config("students")
-        for model in app_config.get_models():
+        for model in reversed(list(app_config.get_models())):
             if model is UserProfile:
                 model.objects.exclude(user_id__in=superuser_ids).delete()
             else:
