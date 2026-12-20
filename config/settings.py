@@ -3,6 +3,8 @@ import os
 import sys
 from urllib.parse import unquote, urlparse
 
+from django.core.exceptions import ImproperlyConfigured
+
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -10,12 +12,19 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/6.1/howto/deployment/checklist/
 
-SECRET_KEY = os.environ.get('SECRET_KEY') or os.urandom(50).hex()
-
 # Keep the local development server on HTTP by default. HTTPS enforcement is
 # enabled explicitly by the deployment environment so DEBUG can be disabled
 # locally without redirecting the development server to unsupported TLS.
 DEBUG = os.environ.get('DEBUG', 'True').lower() in {'1', 'true', 'yes', 'on'}
+
+SECRET_KEY = os.environ.get('SECRET_KEY', '').strip()
+if not SECRET_KEY:
+    if DEBUG:
+        SECRET_KEY = os.urandom(50).hex()
+    else:
+        raise ImproperlyConfigured(
+            'SECRET_KEY must be set when DEBUG=False.'
+        )
 # The Django development server only speaks HTTP. Keep local runserver safe
 # even if a production environment variable was inherited by the terminal.
 IS_DEVELOPMENT_SERVER = 'runserver' in sys.argv
@@ -62,6 +71,8 @@ SECURE_SSL_REDIRECT = FORCE_HTTPS
 SECURE_HSTS_SECONDS = 31536000 if FORCE_HTTPS else 0
 SECURE_HSTS_INCLUDE_SUBDOMAINS = FORCE_HTTPS
 SECURE_HSTS_PRELOAD = FORCE_HTTPS
+SECURE_CONTENT_TYPE_NOSNIFF = True
+SECURE_REFERRER_POLICY = 'same-origin'
 
 # Application definition
 

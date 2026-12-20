@@ -1,7 +1,10 @@
 
 from django.contrib.auth.models import User
+from django.contrib.sessions.models import Session
 from django.core.management import call_command
+from django.core.management.base import CommandError
 from django.test import TestCase
+from django.utils import timezone
 
 from students.models import (
     Attendance,
@@ -187,6 +190,84 @@ class UniversityDashboardTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Passwords do not match.")
         self.assertFalse(Student.objects.filter(student_id="S-REG").exists())
+
+    def test_registration_rejects_common_password(self):
+        department = Department.objects.create(department_name="Registration")
+        course = Course.objects.create(course_name="Registration Course", department=department)
+
+        response = self.client.post("/register/", {
+            "student_id": "S-WEAK",
+            "name": "Weak Password Student",
+            "email": "weak.student@example.com",
+            "course": course.pk,
+            "username": "weakstudent",
+            "password": "password",
+            "confirm_password": "password",
+        })
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "password is too common")
+        self.assertFalse(Student.objects.filter(student_id="S-WEAK").exists())
+
+    def test_admin_dashboard_does_not_seed_demo_data(self):
+        admin = User.objects.create_superuser(
+            username="real-admin",
+            email="admin@example.com",
+            password="StrongAdminPass123!",
+        )
+        UserProfile.objects.create(
+            user=admin,
+            role="Admin",
+            registration_status="Approved",
+        )
+        self.client.force_login(admin)
+
+        response = self.client.get("/dashboard/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(Department.objects.exists())
+
+    def test_reset_production_data_preserves_superuser_and_clears_domain_data(self):
+        admin = User.objects.create_superuser(
+            username="preserved-admin",
+            email="preserved-admin@example.com",
+            password="StrongAdminPass123!",
+        )
+        UserProfile.objects.create(
+            user=admin,
+            role="Admin",
+            registration_status="Approved",
+        )
+        test_user = User.objects.create_user(
+            username="old-test-user",
+            password="StrongTestPass123!",
+        )
+        UserProfile.objects.create(
+            user=test_user,
+            role="Student",
+            registration_status="Approved",
+        )
+        Department.objects.create(department_name="Old Test Department")
+        Session.objects.create(
+            session_key="old-test-session",
+            session_data="old-test-data",
+            expire_date=timezone.now(),
+        )
+
+        call_command("reset_production_data", confirm=True)
+
+        self.assertEqual(User.objects.count(), 1)
+        self.assertTrue(User.objects.filter(pk=admin.pk, is_superuser=True).exists())
+        self.assertFalse(User.objects.filter(username="old-test-user").exists())
+        self.assertFalse(Department.objects.exists())
+        self.assertFalse(Session.objects.exists())
+        preserved_profile = UserProfile.objects.get(user=admin)
+        self.assertEqual(preserved_profile.role, "Admin")
+        self.assertEqual(preserved_profile.registration_status, "Approved")
+
+    def test_reset_production_data_requires_confirmation(self):
+        with self.assertRaises(CommandError):
+            call_command("reset_production_data")
 
     def test_teacher_cannot_mark_attendance_for_unassigned_subject(self):
         _, subject, other_subject, teacher, student = self.create_academic_data()

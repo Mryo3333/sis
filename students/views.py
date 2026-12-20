@@ -4,13 +4,14 @@ from decimal import Decimal, InvalidOperation
 from django.contrib.auth import authenticate, login, logout
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import Count, Q, Sum
 from django.http import HttpResponse
 from django.shortcuts import redirect, render
 from django.utils import timezone
 
-from .management.commands.seed_university_data import seed_university_data
 from .models import (
     ActivityLog,
     AdmissionApplication,
@@ -167,6 +168,13 @@ def student_register(request):
             errors.append("Username and password are required.")
         if password != confirm_password:
             errors.append("Passwords do not match.")
+        try:
+            validate_password(
+                password,
+                user=User(username=username, email=email),
+            )
+        except ValidationError as exc:
+            errors.extend(exc.messages)
         if User.objects.filter(username=username).exists():
             errors.append("This username is already taken.")
         if email and User.objects.filter(email=email).exists():
@@ -282,8 +290,6 @@ def dashboard(request):
         return redirect("login")
 
     if profile.role == "Admin":
-        if not Department.objects.exists():
-            seed_university_data()
         school_settings = SchoolSettings.objects.first()
         if school_settings is None:
             school_settings = SchoolSettings.objects.create(
