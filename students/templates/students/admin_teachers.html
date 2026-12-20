@@ -71,6 +71,18 @@
         .form-group { display: flex; flex-direction: column; gap: 7px; }
         .form-group label { font-weight: 700; }
         .form-group input, .form-group select { padding: 12px; border: 1px solid #dce5da; border-radius: 8px; font-size: 15px; }
+        .required-note, .field-help { color: #52665a; font-size: 14px; }
+        .error-summary {
+            background: #fff1f1;
+            border: 1px solid #b42318;
+            border-radius: 8px;
+            color: #7a271a;
+            margin-bottom: 20px;
+            padding: 15px 18px;
+        }
+        .error-summary h2 { font-size: 18px; margin: 0 0 8px; }
+        .error-summary ul { margin: 0; padding-left: 20px; }
+        .field-error { color: #b42318; font-size: 14px; font-weight: 700; }
         .full { grid-column: 1 / -1; }
         .form-actions { margin-top: 20px; display: flex; gap: 10px; }
         .empty { padding: 30px; text-align: center; color: #718078; }
@@ -82,12 +94,12 @@
     </style>
 </head>
 <body>
-    <div class="navbar">
+    <nav class="navbar" aria-label="Admin navigation">
         <div class="brand">Student <span>Information System</span></div>
         <a href="{% url 'logout' %}" class="logout">Logout</a>
-    </div>
+    </nav>
 
-    <div class="container">
+    <main class="container">
         <h1>Manage Teachers</h1>
         <p class="subtitle">Add, edit, search and manage teacher accounts and assignments.</p>
 
@@ -98,50 +110,69 @@
                 <h2>Add New Teacher</h2>
             {% endif %}
 
+            {% if errors %}
+                <div class="error-summary" role="alert" tabindex="-1">
+                    <h2>Unable to save this teacher</h2>
+                    <ul>
+                        {% for error in errors %}
+                            <li>{{ error }}</li>
+                        {% endfor %}
+                    </ul>
+                </div>
+            {% endif %}
+
+            <p class="required-note">Fields marked with * are required.</p>
             <form method="POST" {% if edit_teacher %}action="{% url 'admin_edit_teacher' edit_teacher.teacher_id %}"{% else %}action="{% url 'admin_add_teacher' %}"{% endif %}>
                 {% csrf_token %}
                 <div class="form-grid">
                     <div class="form-group">
-                        <label>Teacher ID</label>
-                        <input type="text" name="teacher_id" placeholder="Example: T-1001" value="{% if edit_teacher %}{{ edit_teacher.teacher_id }}{% endif %}" {% if edit_teacher %}readonly{% endif %} required>
+                        <label for="teacher-id">Teacher ID *</label>
+                        <input id="teacher-id" type="text" name="teacher_id" placeholder="Example: T-1001" value="{{ form_data.teacher_id|default:'' }}" {% if edit_teacher %}readonly{% endif %} required {% if field_errors.teacher_id %}aria-invalid="true" aria-describedby="teacher-id-error"{% endif %}>
+                        {% if field_errors.teacher_id %}<span id="teacher-id-error" class="field-error">{{ field_errors.teacher_id }}</span>{% endif %}
                     </div>
 
                     <div class="form-group">
-                        <label>Teacher Name</label>
-                        <input type="text" name="name" placeholder="Teacher name" value="{% if edit_teacher %}{{ edit_teacher.name }}{% endif %}" required>
+                        <label for="teacher-name">Teacher Name *</label>
+                        <input id="teacher-name" type="text" name="name" placeholder="Teacher name" autocomplete="name" value="{{ form_data.name|default:'' }}" required {% if field_errors.name %}aria-invalid="true" aria-describedby="teacher-name-error"{% endif %}>
+                        {% if field_errors.name %}<span id="teacher-name-error" class="field-error">{{ field_errors.name }}</span>{% endif %}
                     </div>
 
                     <div class="form-group">
-                        <label>Email</label>
-                        <input type="email" name="email" placeholder="teacher@example.com" value="{% if edit_teacher %}{{ edit_teacher.email|default:'' }}{% endif %}">
+                        <label for="teacher-email">Email</label>
+                        <input id="teacher-email" type="email" name="email" placeholder="teacher@example.com" autocomplete="email" value="{{ form_data.email|default:'' }}" {% if field_errors.email %}aria-invalid="true" aria-describedby="teacher-email-error"{% endif %}>
+                        {% if field_errors.email %}<span id="teacher-email-error" class="field-error">{{ field_errors.email }}</span>{% endif %}
                     </div>
 
                     <div class="form-group">
-                        <label>Department</label>
-                        <select name="department" required>
+                        <label for="teacher-department">Department *</label>
+                        <select id="teacher-department" name="department" required {% if field_errors.department %}aria-invalid="true" aria-describedby="teacher-department-error"{% endif %}>
                             <option value="">Select Department</option>
                             {% for department in departments %}
-                                <option value="{{ department.department_id }}" {% if edit_teacher and edit_teacher.department and edit_teacher.department.department_id == department.department_id %}selected{% endif %}>{{ department.department_name }}</option>
+                                <option value="{{ department.department_id }}" {% if selected_department_id == department.department_id|stringformat:"s" %}selected{% endif %}>{{ department.department_name }}</option>
                             {% endfor %}
                         </select>
+                        {% if field_errors.department %}<span id="teacher-department-error" class="field-error">{{ field_errors.department }}</span>{% endif %}
                     </div>
 
                     <div class="form-group">
-                        <label>Status</label>
-                        <select name="status">
-                            <option value="Active" {% if edit_teacher and edit_teacher.status == 'Active' %}selected{% endif %}>Active</option>
-                            <option value="Inactive" {% if edit_teacher and edit_teacher.status == 'Inactive' %}selected{% endif %}>Inactive</option>
+                        <label for="teacher-status">Status</label>
+                        <select id="teacher-status" name="status">
+                            <option value="Active" {% if selected_status == 'Active' %}selected{% endif %}>Active</option>
+                            <option value="Inactive" {% if selected_status == 'Inactive' %}selected{% endif %}>Inactive</option>
                         </select>
                     </div>
 
                     <div class="form-group">
-                        <label>Username</label>
-                        <input type="text" name="username" placeholder="Optional login username" value="{% if edit_teacher %}{% if edit_teacher.user_profile %}{{ edit_teacher.user_profile.user.username }}{% endif %}{% endif %}">
+                        <label for="teacher-username">Username *</label>
+                        <input id="teacher-username" type="text" name="username" placeholder="Login username" autocomplete="username" value="{{ form_data.username|default:'' }}" required {% if field_errors.username %}aria-invalid="true" aria-describedby="teacher-username-error"{% endif %}>
+                        {% if field_errors.username %}<span id="teacher-username-error" class="field-error">{{ field_errors.username }}</span>{% endif %}
                     </div>
 
                     <div class="form-group full">
-                        <label>Password</label>
-                        <input type="password" name="password" placeholder="Leave blank to keep current password">
+                        <label for="teacher-password">Password {% if not edit_teacher %}*{% endif %}</label>
+                        <input id="teacher-password" type="password" name="password" placeholder="{% if edit_teacher %}Leave blank to keep current password{% else %}Enter a strong password{% endif %}" autocomplete="new-password" {% if not edit_teacher %}required{% endif %} aria-describedby="teacher-password-help{% if field_errors.password %} teacher-password-error{% endif %}" {% if field_errors.password %}aria-invalid="true"{% endif %}>
+                        <span id="teacher-password-help" class="field-help">{% if edit_teacher %}Leave blank to keep the current password. Otherwise, enter a strong password.{% else %}Use at least 8 characters and avoid common passwords.{% endif %}</span>
+                        {% if field_errors.password %}<span id="teacher-password-error" class="field-error">{{ field_errors.password }}</span>{% endif %}
                     </div>
                 </div>
 
@@ -198,6 +229,6 @@
                 <div class="empty">No teachers found.</div>
             {% endif %}
         </div>
-    </div>
+    </main>
 </body>
 </html>

@@ -227,6 +227,99 @@ class UniversityDashboardTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertFalse(Department.objects.exists())
 
+    def test_admin_can_create_teacher_with_login_account(self):
+        department = Department.objects.create(department_name="Science")
+        admin = User.objects.create_superuser(
+            username="teacher-admin",
+            email="teacher-admin@example.com",
+            password="StrongAdminPass123!",
+        )
+        UserProfile.objects.create(
+            user=admin,
+            role="Admin",
+            registration_status="Approved",
+        )
+        self.client.force_login(admin)
+
+        response = self.client.post("/admin/teachers/add/", {
+            "teacher_id": "T-NEW",
+            "name": "New Teacher",
+            "email": "new.teacher@example.com",
+            "department": department.pk,
+            "status": "Active",
+            "username": "newteacher",
+            "password": "StrongTeacherPass123!",
+        })
+
+        self.assertRedirects(response, "/admin/teachers/")
+        teacher = Teacher.objects.get(teacher_id="T-NEW")
+        profile = UserProfile.objects.get(teacher=teacher)
+        self.assertEqual(profile.role, "Teacher")
+        self.assertEqual(profile.registration_status, "Approved")
+        self.client.logout()
+        login_response = self.client.post("/login/", {
+            "username": "newteacher",
+            "password": "StrongTeacherPass123!",
+        })
+        self.assertRedirects(login_response, "/dashboard/")
+
+    def test_admin_teacher_creation_requires_login_credentials(self):
+        department = Department.objects.create(department_name="Science")
+        admin = User.objects.create_superuser(
+            username="credential-admin",
+            email="credential-admin@example.com",
+            password="StrongAdminPass123!",
+        )
+        UserProfile.objects.create(
+            user=admin,
+            role="Admin",
+            registration_status="Approved",
+        )
+        self.client.force_login(admin)
+
+        response = self.client.post("/admin/teachers/add/", {
+            "teacher_id": "T-NO-LOGIN",
+            "name": "No Login Teacher",
+            "email": "no.login@example.com",
+            "department": department.pk,
+            "status": "Active",
+            "username": "",
+            "password": "",
+        })
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "A login username is required.")
+        self.assertContains(response, "A login password is required.")
+        self.assertFalse(Teacher.objects.filter(teacher_id="T-NO-LOGIN").exists())
+
+    def test_admin_teacher_creation_rejects_weak_password(self):
+        department = Department.objects.create(department_name="Science")
+        admin = User.objects.create_superuser(
+            username="password-admin",
+            email="password-admin@example.com",
+            password="StrongAdminPass123!",
+        )
+        UserProfile.objects.create(
+            user=admin,
+            role="Admin",
+            registration_status="Approved",
+        )
+        self.client.force_login(admin)
+
+        response = self.client.post("/admin/teachers/add/", {
+            "teacher_id": "T-WEAK",
+            "name": "Weak Password Teacher",
+            "email": "weak.teacher@example.com",
+            "department": department.pk,
+            "status": "Active",
+            "username": "weakteacher",
+            "password": "password",
+        })
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "password is too common")
+        self.assertFalse(Teacher.objects.filter(teacher_id="T-WEAK").exists())
+
     def test_reset_production_data_preserves_superuser_and_clears_domain_data(self):
         admin = User.objects.create_superuser(
             username="preserved-admin",

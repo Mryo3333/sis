@@ -54,3 +54,18 @@ Use the database's **External Database URL** from Render's Connect menu. The
 command removes domain data and non-superuser accounts, preserves superusers,
 and clears old sessions. It is intentionally blocked unless `--confirm` is
 provided.
+
+## Add a teacher account
+
+The administrator creates teacher accounts from the application dashboard:
+
+1. Log in to the website with the administrator account.
+2. Open **Manage Teachers**.
+3. Enter the teacher ID, name, department, username, and a strong password.
+4. Submit **Add Teacher**.
+
+The teacher can then log in at `/login/` with the username and password created
+by the administrator. The account is assigned the `Teacher` role and receives
+the teacher dashboard and teacher permissions. An existing teacher account
+can be updated from the same page; leave the password blank to keep its current
+password.

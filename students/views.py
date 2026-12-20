@@ -1416,15 +1416,53 @@ def admin_delete_student(request, student_id):
 def admin_teachers(request):
     if not is_admin_user(request):
         return redirect("dashboard")
+    return render_admin_teachers(request)
+
+
+def render_admin_teachers(
+    request,
+    *,
+    errors=None,
+    field_errors=None,
+    form_data=None,
+    edit_teacher=None,
+):
     teachers = Teacher.objects.select_related("department").order_by("teacher_id")
     query = (request.GET.get("q") or "").strip()
     if query:
         teachers = teachers.filter(Q(teacher_id__icontains=query) | Q(name__icontains=query) | Q(email__icontains=query))
-    edit_teacher = None
-    edit_id = (request.GET.get("edit") or "").strip()
-    if edit_id:
-        edit_teacher = Teacher.objects.select_related("department").filter(teacher_id=edit_id).first()
-    return render(request, "students/admin_teachers.html", {"teachers": teachers, "search": query, "departments": Department.objects.filter(status="Active"), "edit_teacher": edit_teacher})
+    if edit_teacher is None:
+        edit_id = (request.GET.get("edit") or "").strip()
+        if edit_id:
+            edit_teacher = Teacher.objects.select_related("department").filter(teacher_id=edit_id).first()
+    form_data = form_data or {}
+    if edit_teacher is not None and not form_data:
+        profile = UserProfile.objects.filter(teacher=edit_teacher).select_related("user").first()
+        form_data = {
+            "teacher_id": edit_teacher.teacher_id,
+            "name": edit_teacher.name,
+            "email": edit_teacher.email or "",
+            "department": str(edit_teacher.department_id),
+            "status": edit_teacher.status,
+            "username": profile.user.username if profile is not None else "",
+        }
+    selected_department_id = str(form_data.get("department", ""))
+    selected_status = form_data.get("status") or "Active"
+    return render(
+        request,
+        "students/admin_teachers.html",
+        {
+            "teachers": teachers,
+            "search": query,
+            "departments": Department.objects.filter(status="Active"),
+            "edit_teacher": edit_teacher,
+            "errors": errors or [],
+            "field_errors": field_errors or {},
+            "form_data": form_data or {},
+            "selected_department_id": selected_department_id,
+            "selected_status": selected_status,
+        },
+    )
 
 
 @login_required
@@ -1440,18 +1478,71 @@ def admin_add_teacher(request):
     status = (request.POST.get("status") or "Active").strip()
     username = (request.POST.get("username") or "").strip()
     password = request.POST.get("password") or ""
-    if not teacher_id or not name or not department_id:
-        return redirect("admin_teachers")
+    errors = []
+    field_errors = {}
+    if not teacher_id:
+        field_errors["teacher_id"] = "Teacher ID is required."
+    if not name:
+        field_errors["name"] = "Teacher name is required."
+    if not department_id:
+        field_errors["department"] = "Department is required."
+    if not username:
+        field_errors["username"] = "A login username is required."
+    if not password:
+        field_errors["password"] = "A login password is required."
+
     department = Department.objects.filter(department_id=department_id, status="Active").first()
     if department is None:
-        return redirect("admin_teachers")
-    if Teacher.objects.filter(teacher_id=teacher_id).exists() or (email and Teacher.objects.filter(email=email).exists()):
-        return redirect("admin_teachers")
-    teacher = Teacher.objects.create(teacher_id=teacher_id, name=name, email=email or None, department=department, status=status if status in {"Active", "Inactive"} else "Active")
-    if username and password and len(password) >= 6:
-        user = User.objects.create_user(username=username, email=email or "", password=password, first_name=name.split()[0], last_name=" ".join(name.split()[1:]) if len(name.split()) > 1 else "")
-        UserProfile.objects.create(user=user, role="Teacher", registration_status="Approved", teacher=teacher)
-    ActivityLog.objects.create(user=request.user, action=f"Added teacher: {teacher.teacher_id} - {teacher.name}")
+        field_errors["department"] = "Select a valid active department."
+    if teacher_id and Teacher.objects.filter(teacher_id=teacher_id).exists():
+        field_errors["teacher_id"] = "This teacher ID already exists."
+    if email and Teacher.objects.filter(email=email).exists():
+        field_errors["email"] = "This email is already assigned to another teacher."
+    if username and User.objects.filter(username=username).exists():
+        field_errors["username"] = "This login username already exists."
+    if password:
+        try:
+            validate_password(
+                password,
+                user=User(username=username, email=email),
+            )
+        except ValidationError as exc:
+            field_errors["password"] = " ".join(exc.messages)
+
+    if field_errors:
+        errors = list(field_errors.values())
+        return render_admin_teachers(
+            request,
+            errors=errors,
+            field_errors=field_errors,
+            form_data=request.POST,
+        )
+
+    with transaction.atomic():
+        teacher = Teacher.objects.create(
+            teacher_id=teacher_id,
+            name=name,
+            email=email or None,
+            department=department,
+            status=status if status in {"Active", "Inactive"} else "Active",
+        )
+        user = User.objects.create_user(
+            username=username,
+            email=email or "",
+            password=password,
+            first_name=name.split()[0],
+            last_name=" ".join(name.split()[1:]) if len(name.split()) > 1 else "",
+        )
+        UserProfile.objects.create(
+            user=user,
+            role="Teacher",
+            registration_status="Approved",
+            teacher=teacher,
+        )
+        ActivityLog.objects.create(
+            user=request.user,
+            action=f"Added teacher: {teacher.teacher_id} - {teacher.name}",
+        )
     return redirect("admin_teachers")
 
 
@@ -1470,31 +1561,87 @@ def admin_edit_teacher(request, teacher_id):
     status = (request.POST.get("status") or "Active").strip()
     username = (request.POST.get("username") or "").strip()
     password = request.POST.get("password") or ""
-    if not name or not department_id:
-        return redirect(f"/admin/teachers/?edit={teacher_id}")
+    errors = []
+    field_errors = {}
+    if not name:
+        field_errors["name"] = "Teacher name is required."
+    if not department_id:
+        field_errors["department"] = "Department is required."
+
     department = Department.objects.filter(department_id=department_id, status="Active").first()
     if department is None:
-        return redirect(f"/admin/teachers/?edit={teacher_id}")
-    teacher.name = name
-    teacher.email = email or None
-    teacher.department = department
-    teacher.status = status if status in {"Active", "Inactive"} else "Active"
-    teacher.save()
+        field_errors["department"] = "Select a valid active department."
+
     profile = UserProfile.objects.filter(teacher=teacher).select_related("user").first()
     if profile is not None:
         user = profile.user
-        if username and user.username != username:
+        if not username:
+            field_errors["username"] = "A login username is required."
+        elif user.username != username:
             if User.objects.filter(username=username).exclude(pk=user.pk).exists():
-                return redirect(f"/admin/teachers/?edit={teacher_id}")
+                field_errors["username"] = "This login username already exists."
+    else:
+        if not username:
+            field_errors["username"] = "A login username is required."
+        elif User.objects.filter(username=username).exists():
+            field_errors["username"] = "This login username already exists."
+        if not password:
+            field_errors["password"] = "A login password is required to create the account."
+
+    if password:
+        try:
+            validate_password(
+                password,
+                user=User(username=username, email=email),
+            )
+        except ValidationError as exc:
+            field_errors["password"] = " ".join(exc.messages)
+
+    if field_errors:
+        errors = list(field_errors.values())
+        return render_admin_teachers(
+            request,
+            errors=errors,
+            field_errors=field_errors,
+            form_data=request.POST,
+            edit_teacher=teacher,
+        )
+
+    with transaction.atomic():
+        teacher.name = name
+        teacher.email = email or None
+        teacher.department = department
+        teacher.status = status if status in {"Active", "Inactive"} else "Active"
+        teacher.save()
+
+        if profile is not None:
+            user = profile.user
             user.username = username
-        user.email = email or ""
-        if password and len(password) >= 6:
-            user.set_password(password)
-        user.save()
-    elif username and password and len(password) >= 6:
-        user = User.objects.create_user(username=username, email=email or "", password=password, first_name=name.split()[0], last_name=" ".join(name.split()[1:]) if len(name.split()) > 1 else "")
-        UserProfile.objects.create(user=user, role="Teacher", registration_status="Approved", teacher=teacher)
-    ActivityLog.objects.create(user=request.user, action=f"Updated teacher: {teacher.teacher_id} - {teacher.name}")
+            user.email = email or ""
+            user.first_name = name.split()[0]
+            user.last_name = " ".join(name.split()[1:]) if len(name.split()) > 1 else ""
+            if password:
+                user.set_password(password)
+            user.save()
+        else:
+            user = User.objects.create_user(
+                username=username,
+                email=email or "",
+                password=password,
+                first_name=name.split()[0],
+                last_name=" ".join(name.split()[1:]) if len(name.split()) > 1 else "",
+            )
+            UserProfile.objects.create(
+                user=user,
+                role="Teacher",
+                registration_status="Approved",
+                teacher=teacher,
+            )
+
+        ActivityLog.objects.create(
+            user=request.user,
+            action=f"Updated teacher: {teacher.teacher_id} - {teacher.name}",
+        )
     return redirect("admin_teachers")
 
 
